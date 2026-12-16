@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mgnradar.seoulpopups",
+      "sha256_cert_fingerprints": ["E7:B0:B5:49:18:41:1B:AA:C4:C6:A7:F7:17:B6:17:97:78:B2:A5:20:EA:1F:0D:D6:7F:B8:FB:88:48:DD:2F:EF"]
+    }
+  }
+]
