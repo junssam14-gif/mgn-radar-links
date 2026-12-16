@@ -326,15 +326,25 @@ function forward() {
  const target = forwardUrl(platform,inApp,input);
  if (!target) return show();
  history.replaceState(null,'',location.pathname + location.search + '#stay');
- let left = false;
- const gone = () => { left = true; };
- document.addEventListener('visibilitychange',() => { if (document.hidden) gone(); else show(); });
- addEventListener('pagehide',gone);
- addEventListener('pageshow',e => { if (e.persisted) show(); });
+ const kakao = inApp === 'kakaotalk', start = Date.now();
+ let left = false, returned = false;
+ // Back from the app or the store: KakaoTalk still holds this page, so ask it
+ // to close it. The buttons come back only if it does not.
+ const back = () => {
+  if (returned) return; returned = true;
+  if (!kakao) return show();
+  location.href = platform === 'ios' ? 'kakaoweb://closeBrowser' : 'kakaotalk://inappbrowser/close';
+  setTimeout(show,1500);
+ };
+ document.addEventListener('visibilitychange',() => { if (document.hidden) left = true; else back(); });
+ addEventListener('pagehide',() => { left = true; });
+ addEventListener('pageshow',e => { if (e.persisted) back(); });
  location.href = target;
+ // Timers stop while the phone is in another app, so a late one also means "left".
+ const after = (ms,stayed) => setTimeout(() => { if (document.hidden) return; if (left || Date.now() - start > ms + 1500) back(); else stayed(); },ms);
  // KakaoTalk ignored the hand-over: go to the store from here instead.
- if (inApp === 'kakaotalk') setTimeout(() => { if (!left && !document.hidden) location.href = storeUrl(platform,input); },1500);
- setTimeout(() => { if (!document.hidden) show(); },3500);
+ if (kakao) after(1500,() => { location.href = storeUrl(platform,input); });
+ after(3500,show);
 }
 forward();
 if (config.url && config.key && code) {
