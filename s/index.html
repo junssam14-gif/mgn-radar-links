@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>MGN RADAR · Seoul pop-ups</title>
+<html lang="en" class="going"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>MGN RADAR · Seoul pop-ups</title>
 <style>
-body{background:#FAF6F3;color:#2B2532;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}main{max-width:560px;margin:auto;padding:24px}button,a.action{min-height:44px;display:inline-flex;align-items:center;justify-content:center}a.action{background:#EE5D8C;color:white;border-radius:12px;padding:0 18px;text-decoration:none;margin:5px}button{background:white;border:1px solid #E7DEE8;border-radius:8px;padding:0 12px}li{background:white;border-radius:12px;margin:12px 0;padding:16px;list-style:none}ul{padding:0}footer{margin-top:28px;color:#7C7488}a{color:#C43C6B}[hidden]{display:none!important}
-</style></head><body><main>
+body{background:#FAF6F3;color:#2B2532;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0}main{max-width:560px;margin:auto;padding:24px}button,a.action{min-height:44px;display:inline-flex;align-items:center;justify-content:center}a.action{background:#EE5D8C;color:white;border-radius:12px;padding:0 18px;text-decoration:none;margin:5px}button{background:white;border:1px solid #E7DEE8;border-radius:8px;padding:0 12px}li{background:white;border-radius:12px;margin:12px 0;padding:16px;list-style:none}ul{padding:0}footer{margin-top:28px;color:#7C7488}a{color:#C43C6B}[hidden]{display:none!important}.going main{display:none}
+</style><noscript><style>.going main{display:block}</style></noscript></head><body><main>
 <nav><button id="en">English</button> <button id="zh">中文</button></nav>
 <h1 id="headline">Seoul pop-ups, shared with you</h1><p id="sentence">Your friend shared this from MGN RADAR, the pop-up guide for visitors to Seoul.</p><p id="unavailable" hidden></p><p id="date"></p><ul id="stops"></ul>
 <a class="action" id="ios" href="https://apps.apple.com/app/id6800588245">Download on the App Store</a>
@@ -214,6 +214,8 @@ function storeUrl(os, input) {
  * Android browsers get an intent link: it opens the app when it is there and
  * the store when it is not. Chat-app browsers cannot follow those, and an
  * iPhone shows an error for an app link it cannot open, so both get the store.
+ * KakaoTalk opens every link in its own browser, app or not, so there the page
+ * first asks KakaoTalk to hand the link to the phone, which can open the app.
  * WeChat blocks both, and a computer has nowhere to go: null keeps the page.
  */
 function forwardUrl(os, inApp, input) {
@@ -221,6 +223,9 @@ function forwardUrl(os, inApp, input) {
         return null;
     const store = storeUrl(os, input);
     const code = shareCode(object(input).code);
+    if (inApp === 'kakaotalk' && code && store)
+        return ('kakaotalk://web/openExternal?url=' +
+            encodeURIComponent(SHARE_PAGE_BASE + '?c=' + code + '&x=1'));
     if (os !== 'android' || inApp || !code || !store)
         return store;
     return ('intent:///?c=' +
@@ -309,21 +314,31 @@ for (const id of ['ios','android']) el(id).addEventListener('click',() => { even
 el('open').addEventListener('click',() => { event('open_tap',undefined,state.lang); tapped(); });
 render();
 // Counted once, as soon as the page loads, so closing it before the lookup
-// returns still counts.
-event('view');
+// returns still counts. &x=1 is the same visit handed over by KakaoTalk.
+if (!/[?&]x=1(&|$)/.test(location.search)) event('view');
+// The page stays blank while the phone moves on to the app or the store, and
+// shows its buttons only when there is nowhere to go or the phone came back.
+const show = () => document.documentElement.classList.remove('going');
 // One automatic trip per visit: #stay marks it done, so Back shows the buttons.
-let forwarded = location.hash === '#stay';
 function forward() {
- if (forwarded || !config.forward) return; forwarded = true;
- const target = forwardUrl(platform,inApp,{code,kind:state.view?.kind,lang:state.lang,applePt:config.applePt});
- if (!target) return;
+ if (!config.forward || location.hash === '#stay') return show();
+ const input = {code,lang:state.lang,applePt:config.applePt};
+ const target = forwardUrl(platform,inApp,input);
+ if (!target) return show();
  history.replaceState(null,'',location.pathname + location.search + '#stay');
+ let left = false;
+ const gone = () => { left = true; };
+ document.addEventListener('visibilitychange',() => { if (document.hidden) gone(); else show(); });
+ addEventListener('pagehide',gone);
+ addEventListener('pageshow',e => { if (e.persisted) show(); });
  location.href = target;
+ // KakaoTalk ignored the hand-over: go to the store from here instead.
+ if (inApp === 'kakaotalk') setTimeout(() => { if (!left && !document.hidden) location.href = storeUrl(platform,input); },1500);
+ setTimeout(() => { if (!document.hidden) show(); },3500);
 }
-// The lookup only names the campaign, so a slow one never holds the phone up.
-setTimeout(forward,1200);
+forward();
 if (config.url && config.key && code) {
  const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),4000);
- fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action:'get',code}),signal:controller.signal}).then(async response => { if (response.status === 404) { state.unavailable = true; render(); } else if (response.status === 200) { const view = await response.json(); state.view = view; if (!state.selected && view.lang === 'zh-Hans') state.lang = pageLang(navigator.language,view.lang); render(); } }).catch(()=>{}).finally(()=>{ clearTimeout(timer); forward(); });
+ fetch(endpoint,{method:'POST',headers,body:JSON.stringify({action:'get',code}),signal:controller.signal}).then(async response => { if (response.status === 404) { state.unavailable = true; render(); } else if (response.status === 200) { const view = await response.json(); state.view = view; if (!state.selected && view.lang === 'zh-Hans') state.lang = pageLang(navigator.language,view.lang); render(); } }).catch(()=>{}).finally(()=>{ clearTimeout(timer); });
 }
 </script></body></html>
