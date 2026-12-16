@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["U7J67ZRM4P.com.mgnradar.seoulpopups"],
+        "components": [{ "/": "/s/*" }, { "/": "/s" }]
+      }
+    ]
+  }
+}
